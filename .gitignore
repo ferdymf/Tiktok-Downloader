@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+worker/node_modules/
+worker/.wrangler/
+
+# Build output (root assets/index.html/sw.js are synced intentionally for GitHub Pages main/root)
+dist/
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
+
+# Env
+.env
+.env.local
+.env.*.local

@@ -1,76 +1,89 @@
 /**
  * deploy.js
  *
- * Jalankan SETELAH `vite build` selesai:
- *   node deploy.js
- *
- * Yang dilakukan:
- * 1. Generate timestamp unik dari waktu build.
- * 2. Replace __BUILD_TIMESTAMP__ di sw.js dengan timestamp tersebut.
- *    Ini memastikan cache SW otomatis ter-invalidate setiap deploy baru.
- * 3. (Opsional) Tulis build info ke dist/build-info.json untuk debugging.
- *
- * Cara pakai di package.json:
- *   "scripts": {
- *     "build": "vite build",
- *     "deploy": "vite build && node deploy.js"
- *   }
+ * Post-build script run after `vite build`:
+ *   - `node deploy.js`              -> prepares self-contained `dist/` (injects SW timestamp, copies static PWA files)
+ *   - `node deploy.js --sync-root`  -> also syncs built `index.html`, `assets/`, and `sw.js` to repo root
+ *                                      so GitHub Pages `main / (root)` serves the latest build with zero stale bundles.
  */
 
-const fs   = require('fs');
-const path = require('path');
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-// Folder output Vite (ganti 'dist' jika Anda pakai nama lain)
-const DIST_DIR = path.resolve(__dirname, 'dist');
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT_DIR = __dirname;
+const DIST_DIR = path.resolve(ROOT_DIR, 'dist');
+const SW_TEMPLATE_PATH = path.resolve(ROOT_DIR, 'src', 'sw.js');
+const SYNC_ROOT = process.argv.includes('--sync-root');
 
-// ============================================
-// 1. Cek folder dist ada
-// ============================================
 if (!fs.existsSync(DIST_DIR)) {
-  console.error('[deploy] Folder dist/ tidak ditemukan. Jalankan `vite build` dulu.');
+  console.error('[deploy] Folder dist/ tidak ditemukan. Jalankan `vite build` terlebih dahulu.');
   process.exit(1);
 }
 
-// ============================================
-// 2. Generate timestamp
-// ============================================
-const ts = Date.now().toString();
-console.log('[deploy] Build timestamp:', ts);
-
-// ============================================
-// 3. Inject timestamp ke sw.js
-// ============================================
-const swPath = path.join(DIST_DIR, 'sw.js');
-
-if (!fs.existsSync(swPath)) {
-  console.error('[deploy] sw.js tidak ditemukan di dist/. Pastikan sw.js ada di folder root project.');
+if (!fs.existsSync(SW_TEMPLATE_PATH)) {
+  console.error('[deploy] Template src/sw.js tidak ditemukan.');
   process.exit(1);
 }
 
-let swContent = fs.readFileSync(swPath, 'utf8');
+const buildTimestamp = Date.now().toString();
 
-if (!swContent.includes('__BUILD_TIMESTAMP__')) {
-  console.warn('[deploy] __BUILD_TIMESTAMP__ tidak ditemukan di sw.js. Cache version tidak diupdate.');
-} else {
-  swContent = swContent.replace(/__BUILD_TIMESTAMP__/g, ts);
-  fs.writeFileSync(swPath, swContent, 'utf8');
-  console.log('[deploy] sw.js: cache version diupdate ke', ts);
+// 1. Generate dist/sw.js with unique build timestamp for automatic cache invalidation
+const swTemplate = fs.readFileSync(SW_TEMPLATE_PATH, 'utf8');
+if (!swTemplate.includes('__BUILD_TIMESTAMP__')) {
+  console.error('[deploy] Placeholder __BUILD_TIMESTAMP__ tidak ditemukan di src/sw.js.');
+  process.exit(1);
+}
+const swBuilt = swTemplate.replace(/__BUILD_TIMESTAMP__/g, buildTimestamp);
+fs.writeFileSync(path.join(DIST_DIR, 'sw.js'), swBuilt, 'utf8');
+console.log('[deploy] dist/sw.js dibuat dengan cache version:', buildTimestamp);
+
+// 2. Copy static root PWA files into dist/ so dist/ is 100% self-contained
+const staticFiles = ['manifest.json', '404.html', '.nojekyll'];
+for (const file of staticFiles) {
+  const srcPath = path.join(ROOT_DIR, file);
+  if (fs.existsSync(srcPath)) {
+    fs.copyFileSync(srcPath, path.join(DIST_DIR, file));
+  }
 }
 
-// ============================================
-// 4. Tulis build-info.json (opsional, untuk debugging)
-// ============================================
+const rootIconsDir = path.join(ROOT_DIR, 'icons');
+const distIconsDir = path.join(DIST_DIR, 'icons');
+if (fs.existsSync(rootIconsDir)) {
+  fs.cpSync(rootIconsDir, distIconsDir, { recursive: true, force: true });
+}
+
+// 3. Write dist/build-info.json for release verification
+const distAssetsDir = path.join(DIST_DIR, 'assets');
+const builtAssets = fs.existsSync(distAssetsDir)
+  ? fs.readdirSync(distAssetsDir).sort()
+  : [];
+
 const buildInfo = {
-  timestamp: ts,
+  timestamp: buildTimestamp,
   date: new Date().toISOString(),
-  cacheVersion: 'tiksave-static-' + ts,
+  cacheVersion: `tiksave-static-${buildTimestamp}`,
+  assets: builtAssets,
 };
 
 fs.writeFileSync(
   path.join(DIST_DIR, 'build-info.json'),
-  JSON.stringify(buildInfo, null, 2),
+  `${JSON.stringify(buildInfo, null, 2)}\n`,
   'utf8'
 );
+console.log('[deploy] dist/build-info.json ditulis. Aset:', builtAssets.join(', '));
 
-console.log('[deploy] build-info.json ditulis.');
-console.log('[deploy] Selesai. Siap deploy ke GitHub Pages.');
+// 4. Optional: sync built output to repo root for GitHub Pages `main / (root)` mode
+if (SYNC_ROOT) {
+  const rootAssetsDir = path.join(ROOT_DIR, 'assets');
+  if (fs.existsSync(rootAssetsDir)) {
+    fs.rmSync(rootAssetsDir, { recursive: true, force: true });
+  }
+  if (fs.existsSync(distAssetsDir)) {
+    fs.cpSync(distAssetsDir, rootAssetsDir, { recursive: true });
+  }
+  fs.copyFileSync(path.join(DIST_DIR, 'index.html'), path.join(ROOT_DIR, 'index.html'));
+  fs.copyFileSync(path.join(DIST_DIR, 'sw.js'), path.join(ROOT_DIR, 'sw.js'));
+  console.log('[deploy] Root repo disinkronkan (index.html, sw.js, assets/) untuk GitHub Pages.');
+}

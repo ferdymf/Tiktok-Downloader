@@ -3,58 +3,56 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0a0a0f" />
+    <meta name="theme-color" content="#000000" />
     <meta name="robots" content="noindex" />
-    <title>TikSave</title>
+    <title>TikSave - Mengalihkan...</title>
     <style>
       body {
         margin: 0;
-        background-color: #0a0a0f;
+        min-height: 100vh;
+        background-color: #000000;
+        color: #f2f2fa;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 24px;
+        box-sizing: border-box;
+      }
+      a {
+        color: #25f4ee;
+        text-decoration: none;
+        font-weight: 600;
       }
     </style>
     <script>
-      /*
-        GitHub Pages SPA Routing Fix
-
-        GitHub Pages mengembalikan 404 saat user refresh atau
-        mengakses URL selain root (misal: /download, /history).
-
-        Alur:
-        1. 404.html menyimpan path lengkap ke sessionStorage.
-        2. 404.html redirect ke root agar index.html dimuat.
-        3. index.html membaca sessionStorage dan React Router
-           melanjutkan navigasi ke path yang benar.
-
-        Tidak memerlukan konfigurasi server.
-      */
       (function () {
-        try {
-          var loc = window.location;
+        var loc = window.location;
+        var host = loc.hostname.toLowerCase();
+        var segments = loc.pathname.split('/').filter(Boolean);
+        var targetPath = '/';
 
-          var redirectData = {
-            path:   loc.pathname,
-            search: loc.search,
-            hash:   loc.hash
-          };
+        // On GitHub Pages project sites (username.github.io/Repo-Name/...), redirect to /Repo-Name/
+        if (host.endsWith('.github.io') && segments.length >= 1) {
+          targetPath = '/' + segments[0] + '/';
+        }
 
-          sessionStorage.setItem('spa_redirect', JSON.stringify(redirectData));
+        // Map legacy /history deep link cleanly to #recent anchor
+        var lastSeg = segments.length > 0 ? segments[segments.length - 1].toLowerCase() : '';
+        var hash = lastSeg === 'history' ? '#recent' : '';
 
-          // Ambil base path (misal: /Tiktok-Downloader)
-          var basePath = loc.pathname.split('/').slice(0, 2).join('/');
-
-          var rootUrl =
-            loc.protocol + '//' +
-            loc.hostname +
-            (loc.port ? ':' + loc.port : '') +
-            basePath + '/?p=1';
-
-          loc.replace(rootUrl);
-        } catch (e) {
-          // Jika gagal (misal: sessionStorage diblokir), redirect ke root saja
-          window.location.replace('/');
+        // Guard against infinite redirect loops
+        if (loc.pathname !== targetPath) {
+          loc.replace(loc.origin + targetPath + hash);
         }
       })();
     </script>
   </head>
-  <body></body>
+  <body>
+    <main>
+      <p>Halaman tidak ditemukan.</p>
+      <p><a href="./">Kembali ke TikSave</a></p>
+    </main>
+  </body>
 </html>

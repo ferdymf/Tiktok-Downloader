@@ -2,14 +2,14 @@
 
 # 📱 TikSave
 
-**Watermark-free TikTok video & MP3 downloader built as an installable Progressive Web App.**
+**Watermark-free TikTok video, photo slideshow & MP3 downloader built as a fast, pure-AMOLED Progressive Web App.**
 
 [![Live Demo](https://img.shields.io/badge/Demo-Live-brightgreen.svg)](https://ferdymf.github.io/Tiktok-Downloader/)
 [![PWA Ready](https://img.shields.io/badge/PWA-Installable-5A0FC8.svg)](https://ferdymf.github.io/Tiktok-Downloader/)
-[![React + Vite](https://img.shields.io/badge/React-Vite-61DAFB.svg)](https://react.dev/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-AMOLED%20Dark-38B2AC.svg)](https://tailwindcss.com/)
+[![React + Vite + TS](https://img.shields.io/badge/React%2019-Vite%206%20%2B%20TS-61DAFB.svg)](https://react.dev/)
+[![Tailwind CSS v4](https://img.shields.io/badge/Tailwind%20CSS-v4%20AMOLED-38B2AC.svg)](https://tailwindcss.com/)
 
-*Download TikTok videos without watermark in HD, SD, or MP3 audio — mobile-first AMOLED dark UI with offline detection, local history, and home-screen installation.*
+*Download TikTok videos without watermark in HD, SD, Photo Slideshow, or MP3 audio — true `#000000` AMOLED dark UI, Web Share Target, offline support, local history, and zero inline scripts.*
 
 **[Open Live App →](https://ferdymf.github.io/Tiktok-Downloader/)**
 
@@ -19,47 +19,27 @@
 
 ## Features
 
-- **No-Watermark Downloads**: Save TikTok videos in **HD**, **SD**, or extract **MP3 audio** directly from the browser.
-- **One-Tap Clipboard Paste**: Built-in clipboard button on the URL field for quick mobile use.
-- **Local Download History**: Keeps recent downloads in `localStorage` — no account or backend database required.
-- **Installable PWA**: Full `manifest.json` + custom `sw.js` Service Worker with app icons (`72px`–`512px`, maskable support) and app shortcuts (*Download Video* & *Download History*).
-- **Mobile-First AMOLED Dark UI**: Pure dark theme (`#0a0a0f`) designed for OLED displays, with pull-to-refresh and offline connection indicators.
-- **GitHub Pages Ready**: Includes `.nojekyll` and `404.html` SPA routing fallback so client-side routes (such as `/history`) work seamlessly on GitHub Pages.
+- **No-Watermark Video, Slideshow & MP3**: Download HD/SD video (distinct streams with file sizes), individual TikTok Photo Slideshow images, or MP3 audio.
+- **Smart URL Extraction & One-Tap Paste**: Automatically extracts TikTok links even when pasted together with captions/share text (`www`, `m`, `vm`, `vt`, `tiktok.com`).
+- **PWA Web Share Target**: On Android, install TikSave and share directly from the TikTok app (**Share → TikSave**) without manual copy-paste.
+- **Progress Download Engine**: Fetches via CORS stream with live progress bar and cancellation support, with optional Cloudflare Worker proxy (`worker/`) for native `Content-Disposition: attachment` downloads.
+- **Local Download History**: Deduplicated by video ID in `localStorage` with expired-thumbnail fallbacks and touch-friendly item removal.
+- **True `#000000` AMOLED UI & Security**: Zero render-blocking webfont waterfall, strict production Content Security Policy (CSP), `no-referrer` policy, validated API URLs, and accessible keyboard focus indicators.
+- **Safe Service Worker Updates**: Automatic cache busting via build timestamp + in-app update prompt (`SKIP_WAITING`).
 
 ---
 
-## How to Use
+## Development & Scripts
 
-1. Open TikTok, tap **Share → Copy Link** on any video.
-2. Open **[TikSave](https://ferdymf.github.io/Tiktok-Downloader/)** and tap the paste icon in the URL input.
-3. Choose **HD**, **SD**, or **MP3** and tap **Download**.
-
-### Install to Home Screen (PWA)
-- **Android (Chrome)**: Open TikSave → tap the menu (`⋮`) → **Add to Home screen**.
-- **iOS (Safari)**: Open TikSave → tap **Share** → **Add to Home Screen**.
-
----
-
-## Technical Architecture
-
-### Service Worker Caching Strategy (`sw.js`)
-| Request Type | Strategy |
-|---|---|
-| Static assets (`/assets/`, `/icons/`, JS/CSS/images/fonts) | **Cache First** (dynamic caching for hashed Vite bundles) |
-| HTML navigation | **Network First** with cache and `./index.html` offline fallback |
-| External API requests | **Network Only** with `503` JSON offline error response |
-
-Service Worker activation is controlled via `postMessage({ type: 'SKIP_WAITING' })` to avoid disrupting active downloads mid-session.
-
-### Cache Busting (`deploy.js`)
-When building from Vite source (`dist/`), running `node deploy.js` after `vite build`:
-1. Generates a unique build timestamp.
-2. Replaces `__BUILD_TIMESTAMP__` inside `dist/sw.js` so old caches are evicted automatically on activation.
-3. Writes `dist/build-info.json` for release debugging.
-
-### SPA Routing on GitHub Pages
-- **`404.html`** captures deep paths (e.g. `/history`) into `sessionStorage` and redirects to root.
-- **`index.html`** restores the path before the React router mounts.
+```bash
+npm install          # Install dependencies
+npm run dev          # Run local Vite dev server with HMR
+npm run typecheck    # Run TypeScript strict type check
+npm test             # Run Vitest unit tests
+npm run build        # Build dist/ (for GitHub Actions / preview)
+npm run build:pages  # Build dist/ and sync root index.html, sw.js, assets/ for GitHub Pages main/root
+npm run preview      # Preview production dist/ locally
+```
 
 ---
 
@@ -67,25 +47,36 @@ When building from Vite source (`dist/`), running `node deploy.js` after `vite b
 
 ```text
 Tiktok-Downloader/
-├── index.html          # SPA entry point
-├── 404.html            # GitHub Pages SPA routing fallback
-├── manifest.json       # PWA manifest (icons, shortcuts, display settings)
-├── sw.js               # Service Worker (precaching & offline handling)
-├── deploy.js           # Post-build cache timestamp injector for dist/sw.js
-├── .nojekyll           # Disables Jekyll processing on GitHub Pages
-├── assets/             # Compiled Vite JS & CSS bundles
-└── icons/              # PWA icons (72x72 through 512x512)
+├── src/
+│   ├── index.html          # Clean HTML template (CSP injected on production build)
+│   ├── main.tsx            # React 19 entry point
+│   ├── App.tsx             # Main SPA shell
+│   ├── sw.js               # Service Worker template (__BUILD_TIMESTAMP__ injected at build)
+│   ├── components/         # Modular accessible UI components
+│   ├── hooks/              # ToastProvider, History, TikTok fetch (AbortController), SW, PTR
+│   ├── lib/                # Strict URL parser, API normalizer, download engine, formatters
+│   ├── styles/index.css    # Tailwind v4 + pure AMOLED #000000 styles
+│   └── __tests__/          # Vitest unit tests
+├── worker/                 # Optional Cloudflare Worker proxy (attachment download + edge cache)
+├── .github/workflows/      # Automated test, build & GitHub Pages deployment
+├── icons/                  # Optimized PNG icons (72–512px) + dedicated maskable icons
+├── manifest.json           # PWA manifest (#000000, separate maskable icons, share_target)
+├── 404.html                # Loop-safe GitHub Pages fallback
+├── deploy.js               # Post-build SW cache-busting & root sync script
+├── index.html              # Built production entry (synced for GitHub Pages main/root)
+├── sw.js                   # Built Service Worker with real cache timestamp
+└── assets/                 # Compiled Vite JS & CSS bundles
 ```
-
-> **Note**: `manifest.json` references optional narrow screenshots (`screenshots/home.png` and `screenshots/result.png`, `390×844 px`) for rich Android install prompts; if omitted, PWA installation still works normally.
 
 ---
 
-## Deploying Your Own Copy on GitHub Pages
+## Deployment
 
-1. Fork or clone this repository:
-   ```bash
-   git clone https://github.com/ferdymf/Tiktok-Downloader.git
-   ```
-2. Push to GitHub and open **Settings → Pages**.
-3. Set **Source** to branch `main`, folder `/ (root)`, and click **Save**.
+### Option A — GitHub Pages (`main` branch `/ (root)`)
+1. Run `npm run build:pages` after code changes so root `index.html`, `sw.js`, and `assets/` stay synced.
+2. Push to `main` and configure **Settings → Pages → Source: Deploy from a branch (`main`, `/ (root)`)**.
+
+### Option B — GitHub Actions (Recommended)
+1. Push to `main` and configure **Settings → Pages → Source: GitHub Actions**.
+2. `.github/workflows/deploy.yml` automatically runs `typecheck`, `test`, `build`, and deploys `dist/`.
+3. *(Optional)* Deploy [`worker/`](worker/README.md) to Cloudflare Workers and set repository variable `VITE_API_PROXY_URL`.
