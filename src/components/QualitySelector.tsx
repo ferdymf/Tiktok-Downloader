@@ -50,19 +50,20 @@ export function QualitySelector({ options, selectedKey, onSelect }: QualitySelec
               </div>
 
               <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-sm font-medium text-[#f2f2fa]">{opt.label}</span>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-sm font-medium text-[#f2f2fa] truncate">{opt.label}</span>
                   {opt.badge && (
-                    <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#fe2c55]/15 text-[#ff5c7c]">
+                    <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#fe2c55]/15 text-[#ff5c7c] shrink-0">
                       {opt.badge}
                     </span>
-                  )}
-                  {sizeLabel && (
-                    <span className="text-[11px] text-[#9898b0] ml-auto">{sizeLabel}</span>
                   )}
                 </div>
                 <p className="text-xs text-[#9898b0] truncate">{opt.desc}</p>
               </div>
+
+              {sizeLabel && (
+                <span className="text-[11px] font-medium text-[#9898b0] shrink-0">{sizeLabel}</span>
+              )}
 
               <div
                 className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${

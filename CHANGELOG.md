@@ -4,6 +4,13 @@ All notable changes to `TikSave` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.0.1] - 2026-12-14
+
+### Fixed
+- **Automatic Multi-Provider Fallback for `HTTP 403`**: Added automatic failover from direct `tikwm.com` to a CORS-enabled relay (`tiktok-api-downloader-meki.vercel.app`) and an independent SSSTik fallback (`tiktok-downbloder.vercel.app`) with TikTok `oEmbed` metadata enrichment when direct upstream access is geo/IP-blocked with `HTTP 403`.
+- **Per-Session 403 Cooldown**: Cached blocked upstream providers in memory for 10 minutes so subsequent lookups bypass repeated `HTTP 403` failures immediately.
+- **Worker Upstream Resilience**: Updated the optional Cloudflare Worker (`worker/`) with the same upstream fallback chain and added `tikcdn.io` / `tiktokv.us` to the SSRF-safe media host allowlist.
+
 ## [4.0.0] - 2026-12-14
 
 ### Added

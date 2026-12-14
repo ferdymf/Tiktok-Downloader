@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
+import { resetProviderCooldowns } from '../lib/api';
 
 // Enable React 19 act environment for jsdom tests
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -16,6 +17,7 @@ function setNativeInputValue(input: HTMLInputElement, value: string) {
 }
 
 beforeEach(() => {
+  resetProviderCooldowns();
   window.localStorage.clear();
   Object.defineProperty(window, 'matchMedia', {
     writable: true,

@@ -14,10 +14,12 @@ interface Env {
 
 const ALLOWED_MEDIA_HOST_SUFFIXES = [
   'tikwm.com',
+  'tikcdn.io',
   'tiktokcdn.com',
   'tiktokcdn-us.com',
   'tiktokcdn-eu.com',
   'tiktokv.com',
+  'tiktokv.us',
   'tiktok.com',
   'byteoversea.com',
   'ibytedtos.com',
@@ -122,49 +124,70 @@ async function handleInfo(request: Request, env: Env): Promise<Response> {
     return res;
   }
 
-  const upstreamUrl = `https://www.tikwm.com/api/?url=${encodeURIComponent(target)}&hd=1`;
-  const upstream = await fetch(upstreamUrl, {
-    method: 'GET',
-    headers: {
-      Accept: 'application/json',
-      'User-Agent': 'TikSave-Worker/4.0',
-    },
-  });
+  const upstreamCandidates = [
+    `https://www.tikwm.com/api/?url=${encodeURIComponent(target)}&hd=1`,
+    `https://tiktok-api-downloader-meki.vercel.app/api/meki?url=${encodeURIComponent(target)}`,
+  ];
 
-  if (!upstream.ok) {
-    return jsonResponse(
-      { code: -1, msg: `Upstream error (${upstream.status})` },
-      upstream.status === 429 ? 429 : 502,
-      cors
-    );
-  }
+  let lastStatus = 502;
+  let lastErrorMsg = 'Upstream unavailable';
 
-  const contentType = upstream.headers.get('content-type') || '';
-  if (!contentType.toLowerCase().includes('json')) {
-    return jsonResponse({ code: -1, msg: 'Invalid upstream format' }, 502, cors);
-  }
+  for (const upstreamUrl of upstreamCandidates) {
+    let upstream: Response;
+    try {
+      upstream = await fetch(upstreamUrl, {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'TikSave-Worker/4.0',
+        },
+      });
+    } catch {
+      lastStatus = 502;
+      lastErrorMsg = 'Upstream network error';
+      continue;
+    }
 
-  const text = await upstream.text();
-  const response = new Response(text, {
-    status: 200,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'public, max-age=60',
-      'X-Content-Type-Options': 'nosniff',
-      ...cors,
-    },
-  });
+    if (!upstream.ok) {
+      lastStatus = upstream.status === 429 ? 429 : 502;
+      lastErrorMsg = `Upstream error (${upstream.status})`;
+      continue;
+    }
 
-  try {
-    const parsed = JSON.parse(text) as { code?: number };
+    const contentType = upstream.headers.get('content-type') || '';
+    if (!contentType.toLowerCase().includes('json')) {
+      lastStatus = 502;
+      lastErrorMsg = 'Invalid upstream format';
+      continue;
+    }
+
+    const text = await upstream.text();
+    let parsed: { code?: number };
+    try {
+      parsed = JSON.parse(text) as { code?: number };
+    } catch {
+      lastStatus = 502;
+      lastErrorMsg = 'Malformed upstream JSON';
+      continue;
+    }
+
+    const response = new Response(text, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'public, max-age=60',
+        'X-Content-Type-Options': 'nosniff',
+        ...cors,
+      },
+    });
+
     if (parsed.code === 0) {
       await cache.put(cacheKey, response.clone());
     }
-  } catch {
-    return jsonResponse({ code: -1, msg: 'Malformed upstream JSON' }, 502, cors);
+    return response;
   }
 
-  return response;
+  return jsonResponse({ code: -1, msg: lastErrorMsg }, lastStatus, cors);
 }
 
 async function handleDownload(request: Request, env: Env): Promise<Response> {

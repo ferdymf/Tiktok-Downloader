@@ -1,5 +1,14 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchTikTokMedia, normalizeTikWmResponse } from '../lib/api';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  fetchTikTokMedia,
+  normalizeAltApiResponse,
+  normalizeTikWmResponse,
+  resetProviderCooldowns,
+} from '../lib/api';
+
+beforeEach(() => {
+  resetProviderCooldowns();
+});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -80,9 +89,138 @@ describe('normalizeTikWmResponse', () => {
   });
 });
 
+describe('normalizeAltApiResponse', () => {
+  it('parses fallback SSSTik-style JSON payloads and extracts video ID from source URL', () => {
+    const res = normalizeAltApiResponse(
+      {
+        success: true,
+        result: {
+          raw: {
+            status: 'success',
+            result: {
+              type: 'video',
+              desc: 'Fallback video caption',
+              author: { nickname: 'Scout & Friends' },
+              video: 'https://tikcdn.io/ssstik/6718335390845095173?st=abc',
+              music: 'https://tikcdn.io/ssstik/m/abc',
+            },
+          },
+        },
+      },
+      'https://www.tiktok.com/@scout2015/video/6718335390845095173'
+    );
+
+    expect(res.id).toBe('6718335390845095173');
+    expect(res.title).toBe('Fallback video caption');
+    expect(res.author.nickname).toBe('Scout & Friends');
+    expect(res.options.map((o) => o.key)).toEqual(['sd', 'audio']);
+  });
+
+  it('rejects empty fallback responses with no downloadable media', () => {
+    expect(() =>
+      normalizeAltApiResponse({
+        success: true,
+        result: { raw: { status: 'success', result: { type: 'video', video: '' } } },
+      })
+    ).toThrow(/tidak tersedia/i);
+  });
+});
+
 describe('fetchTikTokMedia', () => {
+  it('automatically falls back to relay when primary TikWM returns HTTP 403 and cools down primary', async () => {
+    const relayPayload = {
+      code: 0,
+      data: {
+        id: '6718335390845095173',
+        title: 'Recovered via Relay',
+        cover: 'https://cdn.example.com/cover.jpg',
+        play: 'https://cdn.example.com/video.mp4',
+        music: 'https://cdn.example.com/audio.mp3',
+        author: { unique_id: 'scout2015' },
+      },
+    };
+
+    const fetchMock = vi.spyOn(globalThis, 'fetch');
+    // Call 1: direct TikWM returns 403 -> automatically falls back to relay
+    fetchMock
+      .mockResolvedValueOnce(new Response('', { status: 403 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(relayPayload), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      );
+
+    const first = await fetchTikTokMedia(
+      'https://www.tiktok.com/@scout2015/video/6718335390845095173'
+    );
+    expect(first.title).toBe('Recovered via Relay');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[0][0])).toContain('www.tikwm.com/api/');
+    expect(String(fetchMock.mock.calls[1][0])).toContain('tiktok-api-downloader-meki.vercel.app');
+
+    // Call 2: primary is on 403 cooldown -> skips directly to relay on first request
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify(relayPayload), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+
+    const second = await fetchTikTokMedia(
+      'https://www.tiktok.com/@scout2015/video/6718335390845095173'
+    );
+    expect(second.id).toBe('6718335390845095173');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(String(fetchMock.mock.calls[2][0])).toContain('tiktok-api-downloader-meki.vercel.app');
+  });
+
+  it('falls back to independent SSSTik provider + oEmbed enrichment when both TikWM endpoints fail', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch');
+    fetchMock
+      .mockResolvedValueOnce(new Response('', { status: 403 }))
+      .mockResolvedValueOnce(new Response('Bad Gateway', { status: 502 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            result: {
+              raw: {
+                status: 'success',
+                result: {
+                  type: 'video',
+                  desc: '',
+                  author: { nickname: 'Scout' },
+                  video: 'https://tikcdn.io/ssstik/6718335390845095173?st=ok',
+                  music: 'https://tikcdn.io/ssstik/m/ok',
+                },
+              },
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            title: 'Enriched Title from oEmbed',
+            author_unique_id: 'scout2015',
+            thumbnail_url: 'https://p16.tiktokcdn.com/thumb.jpg',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+
+    const media = await fetchTikTokMedia(
+      'https://www.tiktok.com/@scout2015/video/6718335390845095173'
+    );
+    expect(media.title).toBe('Enriched Title from oEmbed');
+    expect(media.cover).toBe('https://p16.tiktokcdn.com/thumb.jpg');
+    expect(media.options.map((o) => o.key)).toEqual(['sd', 'audio']);
+  });
+
   it('rejects non-JSON HTML responses without leaking raw SyntaxError', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response('<html><body>Cloudflare 502</body></html>', {
         status: 200,
         headers: { 'Content-Type': 'text/html' },
@@ -90,12 +228,14 @@ describe('fetchTikTokMedia', () => {
     );
 
     await expect(
-      fetchTikTokMedia('https://vt.tiktok.com/ZSFtest/')
+      fetchTikTokMedia('https://vt.tiktok.com/ZSFtest/', {
+        proxyBaseUrl: 'https://proxy.example.com',
+      })
     ).rejects.toThrow(/format/i);
   });
 
   it('maps HTTP 429 rate-limit cleanly', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response('Too Many Requests', { status: 429 })
     );
 
@@ -104,8 +244,8 @@ describe('fetchTikTokMedia', () => {
     ).rejects.toThrow(/terlalu banyak/i);
   });
 
-  it('aborts cleanly on timeout', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementationOnce(
+  it('aborts cleanly on timeout without retrying further providers', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(
       (_input, init) =>
         new Promise((_resolve, reject) => {
           init?.signal?.addEventListener('abort', () => {
@@ -117,5 +257,6 @@ describe('fetchTikTokMedia', () => {
     await expect(
       fetchTikTokMedia('https://vt.tiktok.com/ZSFtest/', { timeoutMs: 25 })
     ).rejects.toThrow(/timeout/i);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
