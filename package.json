@@ -3,7 +3,28 @@
   "version": "4.0.0",
   "private": true,
   "type": "module",
-  "description": "Watermark-free TikTok video, photo slideshow & MP3 downloader PWA",
+  "description": "Minimalist, fast TikTok video, photo slideshow & MP3 downloader PWA — watermark-free with pure AMOLED dark UI",
+  "license": "MIT",
+  "author": "ferdymf",
+  "homepage": "https://ferdymf.github.io/Tiktok-Downloader/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ferdymf/Tiktok-Downloader.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ferdymf/Tiktok-Downloader/issues"
+  },
+  "keywords": [
+    "tiktok",
+    "tiktok-downloader",
+    "downloader",
+    "no-watermark",
+    "pwa",
+    "react",
+    "typescript",
+    "tailwindcss",
+    "vite"
+  ],
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",

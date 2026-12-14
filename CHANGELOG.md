@@ -1,0 +1,30 @@
+# Changelog
+
+All notable changes to `TikSave` are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [4.0.0] - 2026-12-14
+
+### Added
+- **Modular TypeScript Source (`src/`)**: Rebuilt the entire app from scratch with React 19, TypeScript, Vite 6, Tailwind CSS v4, and Vitest unit/integration tests.
+- **TikTok Photo Slideshow Support**: Detects multi-photo posts (`images[]`) and renders an individual-photo download gallery alongside HD/SD video and MP3 audio.
+- **PWA Web Share Target**: Share directly from the TikTok app on Android (**Share → TikSave**) with automatic URL extraction from caption/share text.
+- **Optional Cloudflare Worker Proxy (`worker/`)**: Thin edge proxy with 60s metadata caching, strict SSRF host allowlisting, and native `Content-Disposition: attachment` downloads.
+- **In-App Service Worker Update Prompt**: Detects new builds via timestamped cache versioning and reloads cleanly on demand (`SKIP_WAITING`).
+- **CI & Automated Releases**: Added GitHub Actions CI (`typecheck`, `test`, `build`, `npm audit`) and tag-driven GitHub Releases with `SHA256SUMS.txt` verification.
+
+### Changed
+- **True `#000000` AMOLED UI & Performance**: Removed render-blocking external webfonts, heavy `backdrop-filter` blur layers, and compositor-thrashing root transforms; optimized all PWA icons (including dedicated maskable icons and a true 512×512 PNG).
+- **Honest Download & Quality Selection**: Removed duplicate fake HD entries when `hdplay` is unavailable or matches `play`, added live streaming CORS download progress with cancel support, and surfaced a clear fallback when the CDN blocks CORS.
+- **Reliable Local History & Pull-to-Refresh**: Switched history deduplication to TikTok video IDs with expired-thumbnail fallbacks and `QuotaExceededError` recovery; respected scrollable inner containers and `touchcancel` on pull-to-refresh.
+
+### Fixed
+- Fixed corrupted 0-byte `icons/icon-152x152.png`, oversized 1024×1024 `icon-512x512.png`, and broken `manifest.json` screenshot references.
+- Fixed stale-request race conditions using `AbortController` with a 15-second timeout and `Content-Type` JSON response guards.
+- Fixed infinite redirect loops on custom domains in `404.html` and mobile input placeholder clipping.
+
+### Security
+- Eliminated inline scripts and injected a strict production Content Security Policy (`script-src 'self'`) with `no-referrer`.
+- Replaced loose regex URL matching with strict `new URL()` TikTok hostname validation and HTTPS-only media URL enforcement.
+- Hardened filename sanitization against `..` path traversal in both client and Worker download flows.

@@ -5,6 +5,7 @@ worker/.wrangler/
 
 # Build output (root assets/index.html/sw.js are synced intentionally for GitHub Pages main/root)
 dist/
+release/
 
 # Logs & OS
 *.log

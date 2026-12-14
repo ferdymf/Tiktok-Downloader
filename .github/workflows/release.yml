@@ -1,0 +1,75 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    name: Build & Publish GitHub Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck & test
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Build production bundle
+        run: npm run build
+        env:
+          VITE_API_PROXY_URL: ${{ vars.VITE_API_PROXY_URL }}
+
+      - name: Package static PWA release archive
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          PKG="tiksave-${TAG}-dist"
+          mkdir -p "release/${PKG}"
+          cp -r dist/. "release/${PKG}/"
+          cp README.md LICENSE CHANGELOG.md "release/${PKG}/"
+          tar -C release -czf "release/${PKG}.tar.gz" "${PKG}"
+          (cd release && sha256sum "${PKG}.tar.gz" > SHA256SUMS.txt)
+          cat release/SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          NOTES_FILE="$(mktemp)"
+          CHANGELOG_SECTION="$(sh ./scripts/extract-changelog.sh "$TAG" CHANGELOG.md || true)"
+          if [ -n "$CHANGELOG_SECTION" ]; then
+            {
+              printf '## Changelog\n\n'
+              printf '%s\n\n' "$CHANGELOG_SECTION"
+              printf -- '---\n\n'
+            } > "$NOTES_FILE"
+          fi
+          cat >> "$NOTES_FILE" <<EOF
+          ### Live App & Self-Hosting
+
+          - **Live PWA**: https://ferdymf.github.io/Tiktok-Downloader/
+          - **Self-Hosting**: Download \`tiksave-${TAG}-dist.tar.gz\` below, verify with \`SHA256SUMS.txt\`, and serve from any static web host.
+          EOF
+
+          gh release create "$TAG" \
+            "release/tiksave-${TAG}-dist.tar.gz" \
+            release/SHA256SUMS.txt \
+            --title "TikSave ${TAG}" \
+            --notes "$(cat "$NOTES_FILE")" \
+            --generate-notes

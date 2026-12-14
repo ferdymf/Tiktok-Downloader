@@ -1,25 +1,24 @@
-name: Build, Test & Deploy to GitHub Pages
+name: CI
 
 on:
   push:
-    branches: ['main']
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build:
+  check:
+    name: Check & Build
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -33,7 +32,7 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Run unit tests
+      - name: Run unit & integration tests
         run: npm test
 
       - name: Build production bundle
@@ -41,16 +40,42 @@ jobs:
         env:
           VITE_API_PROXY_URL: ${{ vars.VITE_API_PROXY_URL }}
 
+      - name: Validate release scripts
+        run: |
+          sh -n scripts/extract-changelog.sh
+          if command -v shellcheck >/dev/null 2>&1; then
+            shellcheck -s sh scripts/extract-changelog.sh
+          fi
+
       - name: Upload Pages artifact
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
-  deploy:
-    if: github.event_name == 'workflow_dispatch'
-    needs: build
+  security:
+    name: Security (Audit)
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Audit npm dependencies
+        run: npm audit --audit-level=moderate
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: github.event_name == 'workflow_dispatch'
+    needs: [check, security]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
