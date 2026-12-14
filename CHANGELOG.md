@@ -4,6 +4,15 @@ All notable changes to `TikSave` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.1.0] - 2026-12-14
+
+### Added
+- **True HD (Original) vs Standard SD Selection**: Added an HD-capable CORS relay (`tiktok-downloader-seven-ruby.vercel.app/api/info`) ahead of SD-only fallbacks so users in geo-blocked regions can choose between **Video HD (Asli)** (full original resolution, e.g. 1080p) and **Video SD** (standard H.264) plus **Audio MP3**, complete with per-stream file sizes.
+- **Worker HD Relay Support**: Added the same HD-capable fallback relay to the optional Cloudflare Worker (`worker/src/index.ts`), normalizing responses into the standard envelope.
+
+### Changed
+- **Cleaner Preview Metadata Badges**: When an upstream relay omits view/like counts, `VideoPreview` now displays clean **HD Asli Tersedia** / **Tanpa Watermark** / **Slideshow** pills instead of `0` counters.
+
 ## [4.0.1] - 2026-12-14
 
 ### Fixed

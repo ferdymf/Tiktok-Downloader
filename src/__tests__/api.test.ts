@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   fetchTikTokMedia,
   normalizeAltApiResponse,
+  normalizeTikWmHdRelayResponse,
   normalizeTikWmResponse,
   resetProviderCooldowns,
 } from '../lib/api';
@@ -15,7 +16,7 @@ afterEach(() => {
 });
 
 describe('normalizeTikWmResponse', () => {
-  it('returns distinct HD, SD, and MP3 options with file sizes', () => {
+  it('returns distinct HD (Asli), SD, and MP3 options with file sizes', () => {
     const res = normalizeTikWmResponse({
       code: 0,
       data: {
@@ -37,6 +38,7 @@ describe('normalizeTikWmResponse', () => {
 
     expect(res.id).toBe('712345');
     expect(res.options.map((o) => o.key)).toEqual(['hd', 'sd', 'audio']);
+    expect(res.options[0].label).toBe('Video HD (Asli)');
     expect(res.options[0].size).toBe(8_500_000);
     expect(res.options[1].size).toBe(3_200_000);
     expect(res.author.uniqueId).toBe('creator1');
@@ -89,6 +91,40 @@ describe('normalizeTikWmResponse', () => {
   });
 });
 
+describe('normalizeTikWmHdRelayResponse', () => {
+  it('normalizes HD relay response with distinct HD (Asli), SD, and MP3 streams', () => {
+    const res = normalizeTikWmHdRelayResponse({
+      ok: true,
+      id: '7106594312292453675',
+      title: 'Minecraft frogs',
+      author: 'TikTok',
+      authorId: 'tiktok',
+      cover: 'https://cdn.example.com/cover.jpg',
+      duration: 24,
+      size: 3_288_875,
+      hdSize: 3_360_445,
+      isPhoto: false,
+      images: [],
+      musicUrl: 'https://cdn.example.com/audio.mp3',
+      hdplay: 'https://cdn.example.com/1080p.mp4',
+      sdplay: 'https://cdn.example.com/576p.mp4',
+    });
+
+    expect(res.id).toBe('7106594312292453675');
+    expect(res.author.uniqueId).toBe('tiktok');
+    expect(res.author.nickname).toBe('TikTok');
+    expect(res.options.map((o) => o.key)).toEqual(['hd', 'sd', 'audio']);
+    expect(res.options[0].size).toBe(3_360_445);
+    expect(res.options[1].size).toBe(3_288_875);
+  });
+
+  it('throws friendly error when HD relay reports ok: false', () => {
+    expect(() => normalizeTikWmHdRelayResponse({ ok: false, error: 'not found' })).toThrow(
+      /tidak ditemukan/i
+    );
+  });
+});
+
 describe('normalizeAltApiResponse', () => {
   it('parses fallback SSSTik-style JSON payloads and extracts video ID from source URL', () => {
     const res = normalizeAltApiResponse(
@@ -127,58 +163,66 @@ describe('normalizeAltApiResponse', () => {
 });
 
 describe('fetchTikTokMedia', () => {
-  it('automatically falls back to relay when primary TikWM returns HTTP 403 and cools down primary', async () => {
-    const relayPayload = {
-      code: 0,
-      data: {
-        id: '6718335390845095173',
-        title: 'Recovered via Relay',
-        cover: 'https://cdn.example.com/cover.jpg',
-        play: 'https://cdn.example.com/video.mp4',
-        music: 'https://cdn.example.com/audio.mp3',
-        author: { unique_id: 'scout2015' },
-      },
+  it('falls back to HD relay on primary HTTP 403, preserving HD/SD choice and cooling down primary', async () => {
+    const hdRelayPayload = {
+      ok: true,
+      id: '7106594312292453675',
+      title: 'Recovered in True HD',
+      author: 'TikTok',
+      authorId: 'tiktok',
+      cover: 'https://cdn.example.com/cover.jpg',
+      duration: 24,
+      size: 3_288_875,
+      hdSize: 3_360_445,
+      hdplay: 'https://cdn.example.com/1080p.mp4',
+      sdplay: 'https://cdn.example.com/576p.mp4',
+      musicUrl: 'https://cdn.example.com/audio.mp3',
     };
 
     const fetchMock = vi.spyOn(globalThis, 'fetch');
-    // Call 1: direct TikWM returns 403 -> automatically falls back to relay
     fetchMock
       .mockResolvedValueOnce(new Response('', { status: 403 }))
       .mockResolvedValueOnce(
-        new Response(JSON.stringify(relayPayload), {
+        new Response(JSON.stringify(hdRelayPayload), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         })
       );
 
     const first = await fetchTikTokMedia(
-      'https://www.tiktok.com/@scout2015/video/6718335390845095173'
+      'https://www.tiktok.com/@tiktok/video/7106594312292453675'
     );
-    expect(first.title).toBe('Recovered via Relay');
+    expect(first.title).toBe('Recovered in True HD');
+    expect(first.options.map((o) => o.key)).toEqual(['hd', 'sd', 'audio']);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(String(fetchMock.mock.calls[0][0])).toContain('www.tikwm.com/api/');
-    expect(String(fetchMock.mock.calls[1][0])).toContain('tiktok-api-downloader-meki.vercel.app');
+    expect(String(fetchMock.mock.calls[1][0])).toContain(
+      'tiktok-downloader-seven-ruby.vercel.app'
+    );
 
-    // Call 2: primary is on 403 cooldown -> skips directly to relay on first request
+    // Call 2: primary is on 403 cooldown -> skips directly to HD relay
     fetchMock.mockResolvedValueOnce(
-      new Response(JSON.stringify(relayPayload), {
+      new Response(JSON.stringify(hdRelayPayload), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
     );
 
     const second = await fetchTikTokMedia(
-      'https://www.tiktok.com/@scout2015/video/6718335390845095173'
+      'https://www.tiktok.com/@tiktok/video/7106594312292453675'
     );
-    expect(second.id).toBe('6718335390845095173');
+    expect(second.options[0].key).toBe('hd');
     expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(String(fetchMock.mock.calls[2][0])).toContain('tiktok-api-downloader-meki.vercel.app');
+    expect(String(fetchMock.mock.calls[2][0])).toContain(
+      'tiktok-downloader-seven-ruby.vercel.app'
+    );
   });
 
-  it('falls back to independent SSSTik provider + oEmbed enrichment when both TikWM endpoints fail', async () => {
+  it('falls back through all TikWM relays to independent SSSTik provider + oEmbed enrichment', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch');
     fetchMock
       .mockResolvedValueOnce(new Response('', { status: 403 }))
+      .mockResolvedValueOnce(new Response('Bad Gateway', { status: 502 }))
       .mockResolvedValueOnce(new Response('Bad Gateway', { status: 502 }))
       .mockResolvedValueOnce(
         new Response(

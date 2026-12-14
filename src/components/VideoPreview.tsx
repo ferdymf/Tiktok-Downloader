@@ -15,6 +15,9 @@ export function VideoPreview({ data }: VideoPreviewProps) {
   }, [data.id, data.cover]);
 
   const isSlideshow = data.images.length > 0;
+  const hasStats =
+    data.stats.likes > 0 || data.stats.comments > 0 || data.stats.plays > 0;
+  const hasHd = data.options.some((opt) => opt.key === 'hd');
 
   return (
     <div className="flex gap-4 p-4">
@@ -55,20 +58,33 @@ export function VideoPreview({ data }: VideoPreviewProps) {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-3 mt-2">
-          <div className="flex items-center gap-1 text-xs text-[#9898b0]">
-            <Heart className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{formatCount(data.stats.likes)}</span>
+        {hasStats ? (
+          <div className="flex flex-wrap gap-3 mt-2">
+            <div className="flex items-center gap-1 text-xs text-[#9898b0]">
+              <Heart className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{formatCount(data.stats.likes)}</span>
+            </div>
+            <div className="flex items-center gap-1 text-xs text-[#9898b0]">
+              <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{formatCount(data.stats.comments)}</span>
+            </div>
+            <div className="flex items-center gap-1 text-xs text-[#9898b0]">
+              <Play className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{formatCount(data.stats.plays)}</span>
+            </div>
           </div>
-          <div className="flex items-center gap-1 text-xs text-[#9898b0]">
-            <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{formatCount(data.stats.comments)}</span>
+        ) : (
+          <div className="flex flex-wrap gap-1.5 mt-2">
+            {hasHd && (
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#fe2c55]/15 text-[#ff5c7c]">
+                HD Asli Tersedia
+              </span>
+            )}
+            <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-white/[0.06] text-[#9898b0]">
+              {isSlideshow ? `Slideshow · ${data.images.length} Foto` : 'Tanpa Watermark'}
+            </span>
           </div>
-          <div className="flex items-center gap-1 text-xs text-[#9898b0]">
-            <Play className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{formatCount(data.stats.plays)}</span>
-          </div>
-        </div>
+        )}
       </div>
     </div>
   );

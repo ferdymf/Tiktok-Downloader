@@ -19,7 +19,7 @@ export function Footer() {
       <p className="text-[11px] text-[#66667c]">
         Tautan diproses melalui layanan API publik; riwayat hanya disimpan lokal di perangkat Anda.
       </p>
-      <p className="text-[10px] text-[#5a5a70] pt-1">TikSave v4.0.1</p>
+      <p className="text-[10px] text-[#5a5a70] pt-1">TikSave v4.1.0</p>
     </footer>
   );
 }

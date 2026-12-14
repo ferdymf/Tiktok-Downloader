@@ -1,6 +1,6 @@
 {
   "name": "tiksave",
-  "version": "4.0.1",
+  "version": "4.1.0",
   "private": true,
   "type": "module",
   "description": "Minimalist, fast TikTok video, photo slideshow & MP3 downloader PWA — watermark-free with pure AMOLED dark UI",

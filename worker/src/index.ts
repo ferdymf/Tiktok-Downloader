@@ -124,22 +124,32 @@ async function handleInfo(request: Request, env: Env): Promise<Response> {
     return res;
   }
 
-  const upstreamCandidates = [
-    `https://www.tikwm.com/api/?url=${encodeURIComponent(target)}&hd=1`,
-    `https://tiktok-api-downloader-meki.vercel.app/api/meki?url=${encodeURIComponent(target)}`,
+  const upstreamCandidates: Array<{ url: string; kind: 'tikwm' | 'hd-relay' }> = [
+    {
+      url: `https://www.tikwm.com/api/?url=${encodeURIComponent(target)}&hd=1`,
+      kind: 'tikwm',
+    },
+    {
+      url: `https://tiktok-downloader-seven-ruby.vercel.app/api/info?url=${encodeURIComponent(target)}`,
+      kind: 'hd-relay',
+    },
+    {
+      url: `https://tiktok-api-downloader-meki.vercel.app/api/meki?url=${encodeURIComponent(target)}`,
+      kind: 'tikwm',
+    },
   ];
 
   let lastStatus = 502;
   let lastErrorMsg = 'Upstream unavailable';
 
-  for (const upstreamUrl of upstreamCandidates) {
+  for (const candidate of upstreamCandidates) {
     let upstream: Response;
     try {
-      upstream = await fetch(upstreamUrl, {
+      upstream = await fetch(candidate.url, {
         method: 'GET',
         headers: {
           Accept: 'application/json',
-          'User-Agent': 'TikSave-Worker/4.0',
+          'User-Agent': 'TikSave-Worker/4.1',
         },
       });
     } catch {
@@ -162,16 +172,66 @@ async function handleInfo(request: Request, env: Env): Promise<Response> {
     }
 
     const text = await upstream.text();
-    let parsed: { code?: number };
+    let normalizedBody = text;
+    let isSuccess = false;
+
     try {
-      parsed = JSON.parse(text) as { code?: number };
+      if (candidate.kind === 'hd-relay') {
+        const raw = JSON.parse(text) as {
+          ok?: boolean;
+          id?: string;
+          title?: string;
+          author?: string;
+          authorId?: string;
+          cover?: string;
+          duration?: number;
+          size?: number;
+          hdSize?: number;
+          images?: string[];
+          musicUrl?: string;
+          hdplay?: string;
+          sdplay?: string;
+          play?: string;
+          wmplay?: string;
+        };
+        if (!raw.ok) {
+          lastStatus = 502;
+          lastErrorMsg = 'HD relay returned error';
+          continue;
+        }
+        isSuccess = true;
+        normalizedBody = JSON.stringify({
+          code: 0,
+          msg: 'success',
+          data: {
+            id: raw.id,
+            title: raw.title,
+            cover: raw.cover,
+            duration: raw.duration,
+            size: raw.size,
+            hd_size: raw.hdSize,
+            hdplay: raw.hdplay,
+            play: raw.sdplay || raw.play,
+            wmplay: raw.wmplay,
+            music: raw.musicUrl,
+            images: raw.images,
+            author: {
+              unique_id: raw.authorId || raw.author || 'unknown',
+              nickname: raw.author || undefined,
+            },
+          },
+        });
+      } else {
+        const parsed = JSON.parse(text) as { code?: number };
+        isSuccess = parsed.code === 0;
+      }
     } catch {
       lastStatus = 502;
       lastErrorMsg = 'Malformed upstream JSON';
       continue;
     }
 
-    const response = new Response(text, {
+    const response = new Response(normalizedBody, {
       status: 200,
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
@@ -181,7 +241,7 @@ async function handleInfo(request: Request, env: Env): Promise<Response> {
       },
     });
 
-    if (parsed.code === 0) {
+    if (isSuccess) {
       await cache.put(cacheKey, response.clone());
     }
     return response;

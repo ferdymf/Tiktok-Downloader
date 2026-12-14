@@ -1,7 +1,7 @@
 // TikSave Service Worker
 // Cache version timestamp is automatically injected by deploy.js during build.
 
-const CACHE_VERSION = '1797258932966';
+const CACHE_VERSION = '1797259736319';
 const STATIC_CACHE = 'tiksave-static-' + CACHE_VERSION;
 const PAGE_CACHE = 'tiksave-page-' + CACHE_VERSION;
 

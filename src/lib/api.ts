@@ -7,11 +7,12 @@ const BLOCKED_COOLDOWN_MS = 10 * 60_000;
 const OEMBED_TIMEOUT_MS = 3_000;
 
 const TIKWM_DIRECT_ENDPOINT = 'https://www.tikwm.com/api/';
+const TIKWM_HD_RELAY_ENDPOINT = 'https://tiktok-downloader-seven-ruby.vercel.app/api/info';
 const TIKWM_RELAY_ENDPOINT = 'https://tiktok-api-downloader-meki.vercel.app/api/meki';
 const ALT_SSSTIK_ENDPOINT = 'https://tiktok-downbloder.vercel.app/';
 const TIKTOK_OEMBED_ENDPOINT = 'https://www.tiktok.com/oembed';
 
-type ProviderId = 'proxy' | 'tikwm-direct' | 'tikwm-relay' | 'alt-ssstik';
+type ProviderId = 'proxy' | 'tikwm-direct' | 'tikwm-hd-relay' | 'tikwm-relay' | 'alt-ssstik';
 
 interface ApiProvider {
   id: ProviderId;
@@ -51,6 +52,26 @@ interface RawTikWmEnvelope {
   code?: number;
   msg?: string;
   data?: RawTikWmData;
+}
+
+interface RawTikWmHdRelayEnvelope {
+  ok?: boolean;
+  error?: string;
+  id?: string | number;
+  title?: string;
+  author?: string;
+  authorId?: string;
+  cover?: string;
+  duration?: number;
+  size?: number;
+  hdSize?: number;
+  isPhoto?: boolean;
+  images?: unknown[];
+  musicUrl?: string;
+  play?: string;
+  hdplay?: string;
+  sdplay?: string;
+  wmplay?: string;
 }
 
 interface RawAltApiResult {
@@ -156,18 +177,18 @@ function buildNormalizedMedia(params: {
   if (hdUrl && hdUrl !== sdUrl) {
     options.push({
       key: 'hd',
-      label: 'Video HD',
-      desc: 'Kualitas terbaik, tanpa watermark',
+      label: 'Video HD (Asli)',
+      desc: 'Kualitas asli resolusi tertinggi, tanpa watermark',
       url: hdUrl,
       filename: `${safeId}_hd.mp4`,
       size: params.hdSize,
-      badge: 'Terbaik',
+      badge: 'HD',
     });
     if (sdUrl) {
       options.push({
         key: 'sd',
         label: 'Video SD',
-        desc: 'Ukuran lebih hemat, tanpa watermark',
+        desc: 'Tanpa watermark, kompatibel semua perangkat',
         url: sdUrl,
         filename: `${safeId}_sd.mp4`,
         size: params.sdSize,
@@ -273,6 +294,41 @@ export function normalizeTikWmResponse(payload: unknown): TikTokMediaData {
     wmUrl: d.wmplay,
     audioUrl: d.music,
     hdSize: toPositiveSize(d.hd_size),
+    sdSize: toPositiveSize(d.size),
+    images,
+  });
+}
+
+export function normalizeTikWmHdRelayResponse(payload: unknown): TikTokMediaData {
+  if (!payload || typeof payload !== 'object') {
+    throw new Error('Respons server tidak valid. Coba lagi.');
+  }
+
+  const d = payload as RawTikWmHdRelayEnvelope;
+  if (!d.ok) {
+    const rawErr = typeof d.error === 'string' ? d.error.toLowerCase() : '';
+    if (rawErr.includes('limit') || rawErr.includes('429') || rawErr.includes('busy')) {
+      throw new Error('Server sedang padat. Tunggu beberapa detik lalu coba lagi.');
+    }
+    throw new Error('Video tidak ditemukan atau tidak tersedia saat ini.');
+  }
+
+  const images = Array.isArray(d.images)
+    ? d.images.filter((item): item is string => isSafeMediaUrl(item))
+    : [];
+
+  return buildNormalizedMedia({
+    rawId: d.id !== undefined && d.id !== null ? String(d.id) : '',
+    title: typeof d.title === 'string' ? d.title : '',
+    authorUniqueId: typeof d.authorId === 'string' ? d.authorId : '',
+    authorNickname: typeof d.author === 'string' ? d.author : '',
+    cover: typeof d.cover === 'string' ? d.cover : '',
+    duration: d.duration,
+    hdUrl: d.hdplay,
+    sdUrl: d.sdplay || d.play,
+    wmUrl: d.wmplay,
+    audioUrl: d.musicUrl,
+    hdSize: toPositiveSize(d.hdSize),
     sdSize: toPositiveSize(d.size),
     images,
   });
@@ -414,6 +470,11 @@ function getProviderChain(proxyBase: string): ApiProvider[] {
       id: 'tikwm-direct',
       buildUrl: (validUrl) => `${TIKWM_DIRECT_ENDPOINT}?url=${encodeURIComponent(validUrl)}&hd=1`,
       parse: (payload) => normalizeTikWmResponse(payload),
+    },
+    {
+      id: 'tikwm-hd-relay',
+      buildUrl: (validUrl) => `${TIKWM_HD_RELAY_ENDPOINT}?url=${encodeURIComponent(validUrl)}`,
+      parse: (payload) => normalizeTikWmHdRelayResponse(payload),
     },
     {
       id: 'tikwm-relay',
